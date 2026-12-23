@@ -61,6 +61,16 @@ The media source runs two threads per input:
 
 Timestamp jumps (wraps, splices) and clock drift resync the clock automatically.
 
+## Download
+
+Get the [latest release](https://github.com/thelan/obs-audio-multichannel/releases/latest):
+
+| System | File |
+|---|---|
+| Windows x64 | `obs-audio-multichannel-<version>-windows-x64.zip` |
+| Ubuntu 24.04 x86_64, per user | `obs-audio-multichannel-<version>-ubuntu-24.04-x86_64-user.tar.gz` |
+| Ubuntu 24.04 x86_64, system wide | `obs-audio-multichannel-<version>-ubuntu-24.04-x86_64-system.tar.gz` |
+
 ## Build (Windows)
 
 Requirements: Visual Studio 2022 (C++ workload), Windows SDK 10.0.26100, CMake 3.28+.
@@ -73,11 +83,34 @@ cmake --install build_x64 --prefix release --config RelWithDebInfo
 
 ## Install
 
-Close OBS, then copy `release\obs-audio-multichannel` to `C:\ProgramData\obs-studio\plugins\`.
+### Windows
+
+Close OBS. Extract the release zip, then copy the `obs-audio-multichannel` folder (from the zip, or from
+`release\` if you built it yourself) to `C:\ProgramData\obs-studio\plugins\`.
 To uninstall, delete that folder.
 
 The OBS log (`%APPDATA%\obs-studio\logs`) has `[obs-audio-multichannel]` lines: the detected streams, and
 every 10 s at debug level the output rate, the number of late frames and the queue depth.
+
+### Linux (Ubuntu 24.04 x86_64)
+
+The Linux builds are made for OBS from the official PPA (`ppa:obsproject/obs-studio`).
+Close OBS, download one of the two archives, then run the matching command.
+
+Per user (recommended):
+
+```sh
+mkdir -p ~/.config/obs-studio/plugins
+tar -xzf obs-audio-multichannel-*-ubuntu-24.04-x86_64-user.tar.gz -C ~/.config/obs-studio/plugins
+```
+
+System wide:
+
+```sh
+sudo tar -xzf obs-audio-multichannel-*-ubuntu-24.04-x86_64-system.tar.gz -C /
+```
+
+To uninstall a per-user install, delete `~/.config/obs-studio/plugins/obs-audio-multichannel`.
 
 ## Limitations (experimental)
 
