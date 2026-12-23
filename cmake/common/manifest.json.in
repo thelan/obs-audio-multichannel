@@ -1,0 +1,15 @@
+{
+    "display_name": "@PLUGIN_DISPLAY_NAME@",
+    "id": "55a3621d-7446-4ed9-b9ae-762af285987a",
+    "version": "@PLUGIN_VERSION@",
+    "authors": ["@PLUGIN_AUTHOR@"],
+    "name": "@CMAKE_PROJECT_NAME@",
+    "description": "FFmpeg media source (file or SRT/network stream) that exposes each audio stream as its own mixer fader.",
+    "long_description": "Adds a 'Multichannel Media Source' that decodes a file or network stream with FFmpeg, and 'Multichannel Audio Track' sources that each output one audio stream (or a channel / channel pair of it) so every stream gets its own fader and can be routed to distinct tracks.",
+    "urls": {
+        "repository": "@PLUGIN_WEBSITE@",
+        "website": "@PLUGIN_WEBSITE@"
+    },
+    "has_banner": false,
+    "has_icon": false
+}

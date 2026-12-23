@@ -1,0 +1,122 @@
+# GitLab CI for obs-audio-multichannel
+#
+# - build:ubuntu-x86_64  runs on any Docker runner (Ubuntu 24.04, OBS from the
+#                        official PPA, system FFmpeg) and publishes the plugin
+#                        as a job artifact.
+# - build:windows-x64    is ready but disabled: it needs a Windows runner (see
+#                        the job for requirements). Enable it by setting the
+#                        CI/CD variable WINDOWS_RUNNER_AVAILABLE=true once a
+#                        runner tagged "windows" exists.
+
+stages:
+  - build
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    # avoid duplicate branch + MR pipelines
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+
+build:ubuntu-x86_64:
+  stage: build
+  image: ubuntu:24.04
+  variables:
+    DEBIAN_FRONTEND: noninteractive
+    CCACHE_DIR: $CI_PROJECT_DIR/.ccache
+    CCACHE_MAXSIZE: 500M
+  cache:
+    key: ccache-ubuntu-x86_64
+    paths:
+      - .ccache/
+  before_script:
+    - apt-get update
+    - apt-get install -y --no-install-recommends ca-certificates gpg-agent software-properties-common
+    - add-apt-repository -y ppa:obsproject/obs-studio
+    - apt-get update
+    # obs-studio from the PPA ships the libobs headers and CMake package and
+    # is built against the system FFmpeg, which the plugin links too
+    - >
+      apt-get install -y --no-install-recommends
+      build-essential ccache cmake git ninja-build pkg-config file
+      obs-studio libsimde-dev
+      libavformat-dev libavcodec-dev libavutil-dev libswscale-dev
+    - ccache --zero-stats
+  script:
+    - |
+      PLUGIN_NAME=$(sed -n 's/^ *"name": *"\([^"]*\)".*/\1/p' buildspec.json | tail -n 1)
+      PLUGIN_VERSION=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' buildspec.json | tail -n 1)
+      SUFFIX=${CI_COMMIT_TAG:-$PLUGIN_VERSION-$CI_COMMIT_SHORT_SHA}
+      echo "Building $PLUGIN_NAME $SUFFIX against OBS $(dpkg-query -W -f='${Version}' obs-studio), FFmpeg $(dpkg-query -W -f='${Version}' libavformat-dev)"
+
+    - cmake --preset ubuntu-ci-x86_64
+    - cmake --build --preset ubuntu-ci-x86_64
+
+    # 1. system-wide layout (/usr/lib/x86_64-linux-gnu/obs-plugins, /usr/share/obs/obs-plugins)
+    - DESTDIR="$CI_PROJECT_DIR/pkg/system" cmake --install build_x86_64 --prefix /usr
+    # 2. per-user layout (~/.config/obs-studio/plugins/<name>/bin/64bit + data)
+    - USER_DIR="pkg/user/$PLUGIN_NAME"
+    - mkdir -p "$USER_DIR/bin/64bit" "$USER_DIR/data"
+    - cp pkg/system/usr/lib/*/obs-plugins/$PLUGIN_NAME.so "$USER_DIR/bin/64bit/"
+    - cp -r pkg/system/usr/share/obs/obs-plugins/$PLUGIN_NAME/. "$USER_DIR/data/"
+    - file "$USER_DIR/bin/64bit/$PLUGIN_NAME.so"
+
+    - mkdir -p dist
+    - tar -C pkg/system -czf "dist/$PLUGIN_NAME-$SUFFIX-ubuntu-24.04-x86_64-system.tar.gz" usr
+    - tar -C pkg/user -czf "dist/$PLUGIN_NAME-$SUFFIX-ubuntu-24.04-x86_64-user.tar.gz" "$PLUGIN_NAME"
+    - ls -l dist
+  after_script:
+    - ccache --show-stats || true
+  artifacts:
+    name: "$CI_PROJECT_NAME-$CI_COMMIT_REF_SLUG-ubuntu-x86_64"
+    paths:
+      - dist/
+    expire_in: 30 days
+
+# Windows x64 build, against the OBS 33.0.1 SDK and the matching obs-deps
+# (FFmpeg 8, the same DLLs OBS ships) pinned in buildspec.json.
+#
+# Runner requirements (shell executor, PowerShell):
+#   - tag "windows"
+#   - Visual Studio 2022 or Build Tools 2022 with the C++ workload (MSVC v143)
+#   - Windows SDK 10.0.26100 (pinned in CMakePresets.json)
+#   - CMake 3.28+ and Git in PATH
+# The first run downloads ~1 GB into .deps\ and builds libobs (about 2 min);
+# .deps is cached per buildspec.json.
+build:windows-x64:
+  stage: build
+  tags:
+    - windows
+  rules:
+    - if: $WINDOWS_RUNNER_AVAILABLE == "true"
+  cache:
+    key:
+      prefix: deps-windows-x64
+      files:
+        - buildspec.json
+    paths:
+      - .deps/
+  script:
+    - $buildspec = Get-Content buildspec.json -Raw | ConvertFrom-Json
+    - $name = $buildspec.name
+    - $suffix = if ($env:CI_COMMIT_TAG) { $env:CI_COMMIT_TAG } else { "$($buildspec.version)-$env:CI_COMMIT_SHORT_SHA" }
+    - Write-Host "Building $name $suffix"
+
+    - cmake --preset windows-ci-x64
+    - if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    - cmake --build --preset windows-ci-x64
+    - if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    - cmake --install build_x64 --prefix release --config RelWithDebInfo
+    - if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    # zip = the folder to drop into C:\ProgramData\obs-studio\plugins\
+    - New-Item -ItemType Directory -Force dist | Out-Null
+    - Compress-Archive -Path "release\$name" -DestinationPath "dist\$name-$suffix-windows-x64.zip" -Force
+    - Get-ChildItem dist
+  artifacts:
+    name: "$CI_PROJECT_NAME-$CI_COMMIT_REF_SLUG-windows-x64"
+    paths:
+      - dist/
+    expire_in: 30 days

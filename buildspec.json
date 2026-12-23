@@ -1,0 +1,44 @@
+{
+    "dependencies": {
+        "obs-studio": {
+            "version": "33.0.1",
+            "baseUrl": "https://github.com/obsproject/obs-studio/archive/refs/tags",
+            "label": "OBS sources",
+            "hashes": {
+                "windows-x64": "0f228b960c099c6f6bca9f09a0c3516f14fdf1dd96e1d4702145c5d3ba8cba31"
+            }
+        },
+        "prebuilt": {
+            "version": "2026-10-23",
+            "baseUrl": "https://github.com/obsproject/obs-deps/releases/download",
+            "label": "Pre-Built obs-deps",
+            "hashes": {
+                "macos": "6ded92c5d97f1d1b5effa07be13cc9f539826aa9c65013a15872328e39acffbf",
+                "windows-x64": "7508972a867a0ef68c26cd8bdba61fd999edd0a92fa9eb9585774de9bf51bfbe"
+            }
+        },
+        "qt6": {
+            "version": "2026-10-23",
+            "baseUrl": "https://github.com/obsproject/obs-deps/releases/download",
+            "label": "Pre-Built Qt6",
+            "hashes": {
+                "macos": "b216560cea8497207f9fc350c713716fb84aec6b973bb0ff8ac6add7734abad5",
+                "windows-x64": "78cd7a138464bb6edcdd3b85fcd63a5a7c69e369629963f3bc395bab74fb3f47"
+            },
+            "debugSymbols": {
+                "windows-x64": "5c97809dcb663a51e5b5f47983359d03a213a8c711c4b158a1b62429b8dff6be"
+            }
+        }
+    },
+    "platformConfig": {
+        "macos": {
+            "bundleId": "fr.servme.obs-audio-multichannel"
+        }
+    },
+    "name": "obs-audio-multichannel",
+    "displayName": "Audio Multichannel Media Source",
+    "version": "0.1.0",
+    "author": "thelan",
+    "website": "https://github.com/thelan/obs-audio-multichannel",
+    "email": "thelan@servme.fr"
+}

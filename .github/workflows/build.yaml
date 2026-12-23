@@ -1,0 +1,80 @@
+# Windows x64 + Ubuntu 24.04 builds. macOS is intentionally left out for now.
+# A pushed tag (vX.Y.Z) creates a GitHub release with the artifacts.
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ['*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake --preset windows-ci-x64
+      - name: Build
+        run: cmake --build --preset windows-ci-x64
+      - name: Package
+        shell: pwsh
+        run: |
+          $name = (Get-Content buildspec.json | ConvertFrom-Json).name
+          $ver = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { (Get-Content buildspec.json | ConvertFrom-Json).version + '-' + $env:GITHUB_SHA.Substring(0,7) }
+          cmake --install build_x64 --config RelWithDebInfo --prefix "$PWD/stage"
+          New-Item -ItemType Directory dist -Force | Out-Null
+          Compress-Archive -Path stage/* -DestinationPath "dist/$name-$ver-windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/*.zip
+
+  ubuntu-x86_64:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo add-apt-repository -y ppa:obsproject/obs-studio
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ccache cmake ninja-build pkg-config obs-studio libsimde-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev
+      - name: Build
+        run: |
+          cmake --preset ubuntu-ci-x86_64
+          cmake --build --preset ubuntu-ci-x86_64
+      - name: Package
+        run: |
+          name=$(jq -r .name buildspec.json)
+          ver=${GITHUB_REF_NAME}; [ "$GITHUB_REF_TYPE" = tag ] || ver=$(jq -r .version buildspec.json)-${GITHUB_SHA::7}
+          mkdir -p dist
+          DESTDIR="$PWD/pkg" cmake --install build_x86_64 --prefix /usr
+          tar -C pkg -czf "dist/$name-$ver-ubuntu-24.04-x86_64-system.tar.gz" usr
+          # per-user layout (~/.config/obs-studio/plugins/<name>/bin/64bit + data)
+          mkdir -p "user/$name/bin/64bit" "user/$name/data"
+          cp pkg/usr/lib/*/obs-plugins/"$name".so "user/$name/bin/64bit/"
+          cp -r pkg/usr/share/obs/obs-plugins/"$name"/. "user/$name/data/"
+          tar -C user -czf "dist/$name-$ver-ubuntu-24.04-x86_64-user.tar.gz" "$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu-x86_64
+          path: dist/*.tar.gz
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [windows-x64, ubuntu-x86_64]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          draft: true
